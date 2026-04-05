@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+!**/ENV.example
+aws.env
+!**/aws.env.example
+*.pem
+*.key
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+__pycache__/
+.venv/
+reference/*.zip
+dist/
+.DS_Store

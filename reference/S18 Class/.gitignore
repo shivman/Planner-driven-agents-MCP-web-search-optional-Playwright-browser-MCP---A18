@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+*.pyc
+
+# Secrets — never commit (use ENV.example as a template)
+.env
+.env.*
+!ENV.example
+aws.env
+
+# Virtual environments
+.venv/
+
+# Runtime / local session output (do not ship to GitHub)
+memory/
+media/
+/document/
+/faiss_index/
+
+# Keys
+*.pem
+*.key
+
+# Archives
+*.zip

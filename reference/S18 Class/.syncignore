@@ -1,0 +1,32 @@
+__pycache__/
+*.pyc
+.git/
+documents/
+faiss_index/
+memory/
+media/
+*.log
+dumps/
+.uv/
+
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+/document/
+/faiss_index/
+/media/
+/memory/
+*.pyc 
+*.zip
+# Assignment 18 / web UI: do NOT exclude all html/css/js or the deployed "simple frontend" never syncs.
+# *.html
+# *.css
+# *.js
+*.svg
+*.pem
+
+# Virtual environments
+.venv
