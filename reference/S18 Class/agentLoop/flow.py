@@ -92,15 +92,56 @@ def _query_needs_web(q: str) -> bool:
     return False
 
 
+def _strip_instructional_search_wrapper(raw: str) -> str:
+    """
+    Turn 'Search the web for X, then summarize...' into a DDG-friendly core string.
+    Otherwise the engine matches 'web search help' and similar noise.
+    """
+    s = (raw or "").strip()
+    if not s:
+        return s
+    low = s.lower().lstrip("*• \t")
+    for prefix in (
+        "search the web for ",
+        "search the web for: ",
+        "search the web:",
+    ):
+        if low.startswith(prefix):
+            s = s[len(prefix) :].strip()
+            low = s.lower()
+            break
+    parts = re.split(
+        r"\b(?:then|, then)\s+(?:summarize|explain|describe|list|give|provide|open)\b",
+        s,
+        maxsplit=1,
+        flags=re.IGNORECASE,
+    )
+    s = parts[0].strip().rstrip(",.;:")
+    # Prefer a quoted phrase (ASCII or curly quotes)
+    mq = re.search(r"[\u201c\"']([^\"\u201d']{8,240})[\u201d\"']", s)
+    if mq:
+        inner = mq.group(1).strip()
+        if inner:
+            return inner
+    return s
+
+
 def _retriever_search_query_hint(user_query: str) -> str:
     """
     RetrieverAgent often builds a bad DDG query (e.g. 'search the web' → SEO operator pages).
     Force a high-signal string for common topics.
     """
-    q = (user_query or "").strip()
+    q = _strip_instructional_search_wrapper(user_query or "")
     if not q:
         return "web research"
     ql = q.lower()
+    if "model context protocol" in ql or (
+        re.search(r"\bmcp\b", ql) and ("protocol" in ql or "specification" in ql or "spec" in ql)
+    ):
+        return (
+            "Model Context Protocol MCP specification "
+            "modelcontextprotocol.io specification anthropic"
+        )
     if re.search(r"\brag\b", ql) and (
         "llm" in ql
         or "language model" in ql
@@ -115,6 +156,15 @@ def _retriever_search_query_hint(user_query: str) -> str:
             'RAG "retrieval augmented generation" LLM large language model '
             "generative AI vector database knowledge grounding explained"
         )
+    # Drop trailing rubric ("Use clear headings…") so search matches the topic, not formatting rules.
+    q2 = re.sub(
+        r"\.\s+(?:Use|Include|Add|Provide|Write|Put)\s+.{1,400}$",
+        "",
+        q,
+        flags=re.IGNORECASE | re.DOTALL,
+    ).strip()
+    if len(q2) >= 12:
+        q = q2
     return q[:800]
 
 

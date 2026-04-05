@@ -50,6 +50,46 @@ def _strip_thinker_display_boilerplate(text: Optional[str]) -> Optional[str]:
     return cleaned if cleaned else s
 
 
+def _is_formatter_surface_placeholder(text: Optional[str]) -> bool:
+    """HTML comment stubs or 'I omitted HTML' — not user-visible answers."""
+    if not text or not isinstance(text, str):
+        return True
+    t = text.strip()
+    if not t:
+        return True
+    tl = t.lower()
+    if "<!--" in t and "omitted" in tl:
+        return True
+    if "did not ask for html" in tl:
+        return True
+    return False
+
+
+def _formatter_meta_prose_not_payload(text: Optional[str]) -> bool:
+    """Prose about following instructions instead of the actual JSON/answer."""
+    if not text or not isinstance(text, str):
+        return False
+    s = text.strip()
+    if not s:
+        return False
+    if s.startswith("{") or s.startswith("["):
+        try:
+            json.loads(s)
+            return False
+        except Exception:
+            pass
+    sl = s.lower()
+    phrases = (
+        "respected user constraints",
+        "as requested, i",
+        "i have returned",
+        "returning only valid json",
+        "here is the valid json",
+        "the json object is",
+    )
+    return any(p in sl for p in phrases) and "{" not in s
+
+
 class ImageValidator:
     """Fast and safe image URL validation using async HTTP HEAD requests"""
     
@@ -235,8 +275,17 @@ class OutputAnalyzer:
                     if t:
                         return t
                 elif isinstance(v, str) and v.strip():
-                    return v.strip()
-            # FormatterAgent: real payload lives here; fallback_markdown is often meta-prose.
+                    rs = v.strip()
+                    if rs.startswith("{") or rs.startswith("["):
+                        try:
+                            json.loads(rs)
+                            return rs
+                        except Exception:
+                            pass
+                    if not _formatter_meta_prose_not_payload(rs):
+                        return rs
+            # FormatterAgent: prefer formatted_report_* only if not an HTML-comment stub.
+            fr_texts: List[str] = []
             for key in sorted(d.keys()):
                 if key.startswith("formatted_report_"):
                     v = d.get(key)
@@ -244,10 +293,34 @@ class OutputAnalyzer:
                         s = v.strip()
                         if s.lower() in ("html", "json", "text", "report"):
                             continue
-                        return s
+                        fr_texts.append(s)
+            for s in fr_texts:
+                if not _is_formatter_surface_placeholder(s):
+                    return s
             v = d.get("fallback_markdown")
             if isinstance(v, str) and v.strip():
-                return v.strip()
+                fb = v.strip()
+                if not _formatter_meta_prose_not_payload(fb):
+                    return fb
+            # Salvage JSON the model put in a nonstandard key (or wrong field order).
+            for key in sorted(d.keys()):
+                if key in self._OUTPUT_SKIP_KEYS:
+                    continue
+                if key in ("reasoning", "initial_thoughts", "review_checklist"):
+                    continue
+                val = d.get(key)
+                if not isinstance(val, str):
+                    continue
+                cand = val.strip()
+                if len(cand) < 2 or cand[0] not in "{[":
+                    continue
+                try:
+                    json.loads(cand)
+                    return cand
+                except Exception:
+                    continue
+            if fr_texts and all(_is_formatter_surface_placeholder(s) for s in fr_texts):
+                return None
             v = d.get("reasoning")
             if isinstance(v, str) and v.strip():
                 return v.strip()

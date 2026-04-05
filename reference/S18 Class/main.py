@@ -97,7 +97,10 @@ async def main():
             query = get_user_query()
             if query.lower() in ['exit', 'quit']:
                 break
-            
+            if not query:
+                print("⚠️  Empty question — enter text or type 'exit'. Skipping this round.")
+                continue
+
             # Process with AgentLoop4 - returns ExecutionContextManager object
             log_step("🔄 Processing with AgentLoop4...")
             execution_context = await agent_loop.run(query, file_manifest, uploaded_files)
