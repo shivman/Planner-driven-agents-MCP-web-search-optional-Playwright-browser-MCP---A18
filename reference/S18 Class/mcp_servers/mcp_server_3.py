@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from models import SearchInput, UrlInput, URLListOutput, SummaryInput
 from models import PythonCodeOutput
 from tools.web_tools_async import smart_web_extract
-from tools.switch_search_method import smart_search
+from tools.switch_search_method import smart_search, use_tavily_search
 from mcp.types import TextContent
 from dotenv import load_dotenv
 import asyncio
@@ -92,6 +92,71 @@ async def search_web_with_text_content(input: SearchInput, ctx: Context) -> dict
             ]
         }
         
+    except Exception as e:
+        traceback.print_exc(file=sys.stderr)
+        return {
+            "content": [
+                TextContent(
+                    type="text",
+                    text=f"[error] {str(e)}"
+                )
+            ]
+        }
+
+
+@mcp.tool()
+async def search_web_tavily(input: SearchInput, ctx: Context) -> dict:
+    """Search web using Tavily API with built-in content extraction. Requires TAVILY_API_KEY env var. Returns URLs with pre-fetched text content, avoiding the separate extraction step."""
+    tavily_key = os.getenv("TAVILY_API_KEY")
+    if not tavily_key:
+        return {
+            "content": [
+                TextContent(
+                    type="text",
+                    text="[error] TAVILY_API_KEY is not set. Please configure it in your .env file."
+                )
+            ]
+        }
+
+    try:
+        from tavily import AsyncTavilyClient
+        client = AsyncTavilyClient()
+        response = await client.search(
+            query=input.query,
+            max_results=input.max_results,
+            search_depth="advanced",
+            include_raw_content=True,
+        )
+
+        results = []
+        for i, r in enumerate(response.get("results", [])):
+            content = (r.get("raw_content") or r.get("content") or "")[:4000]
+            content = content.replace('\n', ' ').replace('  ', ' ').strip()
+            results.append({
+                "url": r.get("url", ""),
+                "content": content if content else "[error] No readable content found",
+                "title": r.get("title", ""),
+                "rank": i + 1,
+            })
+
+        return {
+            "content": [
+                TextContent(
+                    type="text",
+                    text=str(results)
+                )
+            ]
+        }
+
+    except ImportError:
+        return {
+            "content": [
+                TextContent(
+                    type="text",
+                    text="[error] tavily-python is not installed. Run: pip install tavily-python"
+                )
+            ]
+        }
     except Exception as e:
         traceback.print_exc(file=sys.stderr)
         return {

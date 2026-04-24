@@ -10,6 +10,12 @@ from playwright.async_api import async_playwright
 import os
 import platform
 
+try:
+    from tavily import AsyncTavilyClient
+    _TAVILY_AVAILABLE = True
+except ImportError:
+    _TAVILY_AVAILABLE = False
+
 SEARCH_ENGINES = [
     "duck_http",
     "duck_playwright",
@@ -249,7 +255,35 @@ async def use_playwright_search(query: str, engine: str) -> List[str]:
 
     return urls
 
+async def use_tavily_search(query: str, max_results: int = 5) -> List[str]:
+    """Search using Tavily API. Returns a list of result URLs."""
+    client = AsyncTavilyClient()
+    response = await client.search(
+        query=query,
+        max_results=max_results,
+        search_depth="basic",
+    )
+    urls = []
+    for result in response.get("results", []):
+        url = result.get("url", "")
+        if url and url.startswith("http") and url not in urls:
+            urls.append(url)
+    return urls
+
+
 async def smart_search(query: str, limit: int = 5) -> List[str]:
+    # If TAVILY_API_KEY is set and tavily-python is installed, try Tavily first.
+    tavily_key = os.getenv("TAVILY_API_KEY")
+    if tavily_key and _TAVILY_AVAILABLE:
+        try:
+            print("Trying engine: tavily")
+            results = await use_tavily_search(query, max_results=limit)
+            if results:
+                return results[:limit]
+            print("No results from tavily. Falling back to scraping engines...")
+        except Exception as e:
+            print(f"Engine tavily failed: {e}. Falling back to scraping engines...")
+
     # Try lightweight DDG HTTP first (direct result URLs). Shuffle other engines only as fallback.
     rest = [e for e in SEARCH_ENGINES if e != "duck_http"]
     random.shuffle(rest)
